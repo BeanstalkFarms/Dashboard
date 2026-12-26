@@ -10,3 +10,35 @@ export const BEANUSDC = "0xBea00ee04D8289aEd04f92EA122a96dC76A91bd7";
 export const BEANUSDT = "0xbEA00fF437ca7E8354B174339643B4d1814bED33";
 export const UNRIPE_BEAN = "0x1BEA054dddBca12889e07B3E076f511Bf1d27543";
 export const UNRIPE_LP = "0x1BEA059c3Ea15F6C10be1c53d70C75fD1266D788";
+
+export type SiloToken = {
+  name: string;
+  symbol: string;
+  address: string;
+  decimals: number;
+};
+
+/// Every token on the Silo whitelist, i.e. `getWhitelistedTokens()`.
+/// The panels are built from these lists: a new token only has to be added here.
+export const BEAN_TOKEN: SiloToken = { name: 'Bean', symbol: 'BEAN', address: BEAN, decimals: 6 };
+
+export const WELL_TOKENS: SiloToken[] = [
+  { name: 'Bean:WETH',   symbol: 'BEAN:WETH',   address: BEANETH,    decimals: 18 },
+  { name: 'Bean:wstETH', symbol: 'BEAN:wstETH', address: BEANWSTETH, decimals: 18 },
+  { name: 'Bean:weETH',  symbol: 'BEAN:weETH',  address: BEANWEETH,  decimals: 18 },
+  { name: 'Bean:WBTC',   symbol: 'BEAN:WBTC',   address: BEANWBTC,   decimals: 18 },
+  { name: 'Bean:USDC',   symbol: 'BEAN:USDC',   address: BEANUSDC,   decimals: 18 },
+  { name: 'Bean:USDT',   symbol: 'BEAN:USDT',   address: BEANUSDT,   decimals: 18 },
+];
+
+export const UNRIPE_BEAN_TOKEN: SiloToken = { name: 'Unripe Bean', symbol: 'urBEAN', address: UNRIPE_BEAN, decimals: 6 };
+export const UNRIPE_LP_TOKEN: SiloToken = { name: 'Unripe LP', symbol: 'urBEAN:wstETH', address: UNRIPE_LP, decimals: 6 };
+
+export const SILO_TOKENS: SiloToken[] = [BEAN_TOKEN, ...WELL_TOKENS, UNRIPE_BEAN_TOKEN, UNRIPE_LP_TOKEN];
+
+/// [from, to]
+export const CONVERT_PAIRS: [SiloToken, SiloToken][] = [
+  ...WELL_TOKENS.flatMap((well): [SiloToken, SiloToken][] => [[BEAN_TOKEN, well], [well, BEAN_TOKEN]]),
+  [UNRIPE_BEAN_TOKEN, UNRIPE_LP_TOKEN],
+  [UNRIPE_LP_TOKEN, UNRIPE_BEAN_TOKEN],
+];

@@ -7,7 +7,7 @@ import { ethcallProvider } from '../lib/provider';
 import Module from './Module';
 import { shortenAddress } from '../lib/utils';
 
-type ModuleSlot = [
+export type ModuleSlot = [
   name: string,
   method: (keyof Beanstalk['functions']),
   parseResult?: (value: any) => string | object | JSX.Element,
@@ -78,6 +78,9 @@ const Slot = ({
         );
       }
     }
+  } else if (data) {
+    // the call failed, e.g. it reverted
+    content = <span className="text-gray-400">-</span>;
   }
 
   const cls = displayMode === 'row' 

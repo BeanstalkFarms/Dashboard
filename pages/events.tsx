@@ -21,8 +21,10 @@ const activateListeners = (
   const filters : (keyof typeof _beanstalk.filters)[] = [
     /// Sun
     'Sunrise',
-    'Reward',
-    'SeasonOfPlenty',
+    'Shipped',
+    'Receipt',
+    'SeasonOfPlentyWell',
+    'SeasonOfPlentyField',
     'TemperatureChange',
     'Unpause',
     'Soil',
@@ -43,7 +45,6 @@ const activateListeners = (
     'RemoveDeposit',
     'RemoveDeposits',
     'StalkBalanceChanged(address,int256,int256)',
-    'SeedsBalanceChanged',
     /// Convert
     'Convert',
     /// Market
