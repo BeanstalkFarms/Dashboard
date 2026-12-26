@@ -1,21 +1,58 @@
 import React, { useState } from 'react';
 import type { NextPage } from 'next'
-import CallsModule from '../components/CallsModule';
+import CallsModule, { ModuleSlot } from '../components/CallsModule';
 import { BigNumber, ethers } from 'ethers';
 import Sunrises from '../components/Sunrises';
 import FertQueue from '../components/FertQueue';
 import BeanstalkStorage from '../components/BeanstalkStorage';
-import { Storage } from '../generated/Beanstalk'; 
+import { AssetSettingsStructOutput, RainStructOutput, SeasonStructOutput } from '../generated/Beanstalk';
 import Page from '../components/layout/Page';
 import { shortenAddress } from '../lib/utils';
-import { BEAN, BEANETH, BEANWSTETH, BEANWEETH, BEANWBTC, BEANUSDC, BEANUSDT, UNRIPE_BEAN, UNRIPE_LP } from '../lib/constants';
+import { CONVERT_PAIRS, SILO_TOKENS, UNRIPE_BEAN, UNRIPE_LP, WELL_TOKENS } from '../lib/constants';
 
-export const localeNumber = (decimals: number, maxFractionDigits?: number) => 
-  (v: ethers.BigNumber) => parseFloat(ethers.utils.formatUnits(v, decimals)).toLocaleString('en-us', { maximumFractionDigits: maxFractionDigits ?? 3 });
+export const localeNumber = (decimals: number, maxFractionDigits: number = 3) => 
+  (v: ethers.BigNumber) => {
+    const n = parseFloat(ethers.utils.formatUnits(v, decimals));
+    // 1 Bean:WBTC LP token is worth so much that normal amounts of it would round to 0
+    const roundsToZero = n !== 0 && Math.abs(n) < 0.5 * 10 ** -maxFractionDigits;
+    return n.toLocaleString('en-us', roundsToZero ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: maxFractionDigits });
+  };
 export const percentNumber = (decimals: number, maxFractionDigits?: number) =>
   (v: ethers.BigNumber) => `${(parseFloat(ethers.utils.formatUnits(v, decimals))*100).toFixed(maxFractionDigits ?? 4)}%`
 
 const COL_ITEM = "space-y-4 min-w-[300px]";
+
+const BDV_SLOTS: ModuleSlot[] = [
+  ...SILO_TOKENS.map((token): ModuleSlot => [
+    token.name, "bdv", localeNumber(6, 6), [token.address, ethers.utils.parseUnits('1', token.decimals)],
+    WELL_TOKENS.includes(token) ? 'BDV of 1 LP token. Reverts while the Well holds fewer than 1,000 Beans.' : undefined
+  ]),
+  ...SILO_TOKENS.map((token): ModuleSlot => [
+    `Deposited ${token.name} BDV`, "getTotalDepositedBdv", localeNumber(6, 0), [token.address]
+  ]),
+  ["Total Deposited BDV", "getTotalBdv", localeNumber(6, 0)],
+];
+
+const CONVERT_SLOTS: ModuleSlot[] = [
+  ...CONVERT_PAIRS.map(([from, to]): ModuleSlot => [
+    `1 ${from.symbol} -> ${to.symbol}`, "getAmountOut", localeNumber(to.decimals, 6),
+    [from.address, to.address, ethers.utils.parseUnits('1', from.decimals)],
+    WELL_TOKENS.includes(from) ? 'Reverts while less than 1 LP token exists.' : undefined
+  ]),
+  ...CONVERT_PAIRS.map(([from, to]): ModuleSlot => [
+    `Max: ${from.symbol} -> ${to.symbol}`, "getMaxAmountIn", localeNumber(from.decimals, 0), [from.address, to.address]
+  ]),
+];
+
+const SILO_SLOTS: ModuleSlot[] = [
+  ...SILO_TOKENS.map((token): ModuleSlot => [
+    `${token.name} Seeds`, "tokenSettings", (value: AssetSettingsStructOutput) => {
+      return localeNumber(6)(BigNumber.from(value.stalkEarnedPerSeason))
+    }, [token.address]
+  ]),
+  ...SILO_TOKENS.map((token): ModuleSlot => [`${token.name} Stem Tip`, "stemTipForToken", undefined, [token.address]]),
+  ["Average Grown Stalk/BDV", "getAverageGrownStalkPerBdv", localeNumber(10, 4)],
+];
 
 const Home: NextPage = () => {
   const [raw, setRaw] = useState(false);
@@ -50,49 +87,13 @@ const Home: NextPage = () => {
       <div className={COL_ITEM}>
         <CallsModule
           title="BDV"
-          slots={[
-            ["Beans", "bdv", localeNumber(6, 6), [BEAN, ethers.utils.parseUnits('1', 6)]],
-            ["Bean:WETH", "bdv", localeNumber(6, 6), [BEANETH, ethers.utils.parseUnits('1', 18)]],
-            ["Bean:wstETH", "bdv", localeNumber(6, 6), [BEANWSTETH, ethers.utils.parseUnits('1', 18)]],
-            // ["Bean:weETH", "bdv", localeNumber(6, 6), [BEANWEETH, ethers.utils.parseUnits('1', 18)]],
-            // ["Bean:wBTC", "bdv", localeNumber(6, 6), [BEANWBTC, ethers.utils.parseUnits('1', 18)]],
-            ["Bean:USDC", "bdv", localeNumber(6, 6), [BEANUSDC, ethers.utils.parseUnits('1', 18)]],
-            // ["Bean:USDT", "bdv", localeNumber(6, 6), [BEANUSDT, ethers.utils.parseUnits('1', 18)]],
-            ["Unripe Beans", "bdv", localeNumber(6, 6), [UNRIPE_BEAN, ethers.utils.parseUnits('1', 6)]],
-            ["Unripe Bean:wstETH", "bdv", localeNumber(6, 6), [UNRIPE_LP, ethers.utils.parseUnits('1', 6)]],
-            ["Deposited Bean BDV", "getTotalDepositedBdv", localeNumber(6, 0), [BEAN]],
-            ["Deposited Bean:WETH BDV", "getTotalDepositedBdv", localeNumber(6, 0), [BEANETH]],
-            ["Deposited Bean:wstETH BDV", "getTotalDepositedBdv", localeNumber(6, 0), [BEANWSTETH]],
-            // ["Deposited Bean:weETH BDV", "getTotalDepositedBdv", localeNumber(6, 0), [BEANWEETH]],
-            // ["Deposited Bean:wBTC BDV", "getTotalDepositedBdv", localeNumber(6, 0), [BEANWBTC]],
-            ["Deposited Bean:USDC BDV", "getTotalDepositedBdv", localeNumber(6, 0), [BEANUSDC]],
-            // ["Deposited Bean:USDT BDV", "getTotalDepositedBdv", localeNumber(6, 0), [BEANUSDT]],
-            ["Deposited Unripe Bean BDV", "getTotalDepositedBdv", localeNumber(6, 0), [UNRIPE_BEAN]],
-            ["Deposited Unripe LP BDV", "getTotalDepositedBdv", localeNumber(6, 0), [UNRIPE_LP]],
-            ["Total Deposited BDV", "getTotalBdv", localeNumber(6, 0)],
-          ]}
+          slots={BDV_SLOTS}
           raw={raw}
+          multicall={false}
         />
         <CallsModule
           title="Convert"
-          slots={[
-            ["1 BEAN -> BEAN:WETH",         "getAmountOut",   localeNumber(18, 6), [BEAN, BEANETH, ethers.utils.parseUnits('1', 6)]],
-            ["1 BEAN:WETH -> BEAN",         "getAmountOut",   localeNumber(6, 6),  [BEANETH, BEAN, ethers.utils.parseUnits('1', 18)]],
-            ["1 BEAN -> BEAN:wstETH",       "getAmountOut",   localeNumber(18, 6), [BEAN, BEANWSTETH, ethers.utils.parseUnits('1', 6)]],
-            ["1 BEAN:wstETH -> BEAN",       "getAmountOut",   localeNumber(6, 6),  [BEANWSTETH, BEAN, ethers.utils.parseUnits('1', 18)]],
-            ["1 BEAN -> BEAN:USDC",         "getAmountOut",   localeNumber(18, 6), [BEAN, BEANUSDC, ethers.utils.parseUnits('1', 6)]],
-            ["1 BEAN:USDC -> BEAN",         "getAmountOut",   localeNumber(6, 6),  [BEANUSDC, BEAN, ethers.utils.parseUnits('1', 18)]],
-            ["1 urBEAN -> urBEAN:wstETH",   "getAmountOut",   localeNumber(6, 6),  [UNRIPE_BEAN, UNRIPE_LP, ethers.utils.parseUnits('1', 6)]],
-            ["1 urBEAN:wstETH -> urBEAN",   "getAmountOut",   localeNumber(6, 6),  [UNRIPE_LP, UNRIPE_BEAN, ethers.utils.parseUnits('1', 6)]],
-            ["Max: BEAN -> BEAN:WETH",      "getMaxAmountIn", localeNumber(6, 0),  [BEAN, BEANETH]],
-            ["Max: BEAN:WETH -> BEAN",      "getMaxAmountIn", localeNumber(18, 0), [BEANETH, BEAN]],
-            ["Max: BEAN -> BEAN:wstETH",    "getMaxAmountIn", localeNumber(6, 0),  [BEAN, BEANWSTETH]],
-            ["Max: BEAN:wstETH -> BEAN",    "getMaxAmountIn", localeNumber(18, 0), [BEANWSTETH, BEAN]],
-            ["Max: BEAN -> BEAN:USDC",      "getMaxAmountIn", localeNumber(6, 0),  [BEAN, BEANUSDC]],
-            ["Max: BEAN:USDC -> BEAN",      "getMaxAmountIn", localeNumber(18, 0), [BEANUSDC, BEAN]],
-            ["Max: urBEAN -> urBEANwstETH", "getMaxAmountIn", localeNumber(6, 0),  [UNRIPE_BEAN, UNRIPE_LP]],
-            ["Max: urBEANwstETH -> urBEAN", "getMaxAmountIn", localeNumber(6, 0),  [UNRIPE_LP, UNRIPE_BEAN]],
-          ]}
+          slots={CONVERT_SLOTS}
           raw={raw}
           multicall={false}
         />
@@ -100,25 +101,7 @@ const Home: NextPage = () => {
       <div className={COL_ITEM}>
         <CallsModule
           title="Silo"
-          slots={[
-            ["Bean Seeds", "tokenSettings", (value: Storage.SiloSettingsStructOutput) => {
-              return localeNumber(6)(BigNumber.from(value.stalkEarnedPerSeason))
-            }, [BEAN]],
-            ["Bean:ETH Seeds", "tokenSettings", (value: Storage.SiloSettingsStructOutput) => {
-              return localeNumber(6)(BigNumber.from(value.stalkEarnedPerSeason))
-            }, [BEANETH]],
-            ["Unripe Bean Seeds", "tokenSettings", (value: Storage.SiloSettingsStructOutput) => {
-              return localeNumber(6)(BigNumber.from(value.stalkEarnedPerSeason))
-            }, [UNRIPE_BEAN]],
-            ["Unripe LP Seeds", "tokenSettings", (value: Storage.SiloSettingsStructOutput) => {
-              return localeNumber(6)(BigNumber.from(value.stalkEarnedPerSeason))
-            }, [UNRIPE_LP]],
-            ["Bean Stem Tip", "stemTipForToken", undefined, [BEAN]],
-            ["Bean:wstETH Stem Tip", "stemTipForToken", undefined, [BEANWSTETH]],
-            ["Unripe Bean Stem Tip", "stemTipForToken", undefined, [UNRIPE_BEAN]],
-            ["Unripe LP Stem Tip", "stemTipForToken", undefined, [UNRIPE_LP]],
-            ["Average Grown Stalk/BDV", "getAverageGrownStalkPerBdv", localeNumber(4, 4)]
-          ]}
+          slots={SILO_SLOTS}
           raw={raw}
         />
         <CallsModule
@@ -126,7 +109,7 @@ const Home: NextPage = () => {
           slots={[
             ["Pods", "totalPods", localeNumber(6, 0), [0]],
             ["Soil", "totalSoil", localeNumber(6, 0), undefined],
-            ["Temperature", "maxTemperature", percentNumber(9, 2), undefined],
+            ["Temperature", "maxTemperature", percentNumber(8, 2), undefined],
             ["Harvested Pods", "totalHarvested", localeNumber(6, 0), [0]],
             ["Harvestable Index", "harvestableIndex", localeNumber(6, 0), [0]]
           ]}
@@ -182,16 +165,15 @@ const Home: NextPage = () => {
         <CallsModule
           title="Season of Plenty"
           slots={[
-            ["Rain", "rain", (value: Storage.RainStructOutput) => ({
-              roots: localeNumber(12)(value.roots).toString(),
+            ["Rain", "rain", (value: RainStructOutput) => ({
+              roots: localeNumber(28)(value.roots).toString(),
               pods: localeNumber(6)(value.pods).toString()
             })],
-            ["Seasons", "time", (value: Storage.SeasonStructOutput) => ({
+            ["Seasons", "time", (value: SeasonStructOutput) => ({
               lastSopStart: value.lastSop.toString(),
               lastSopEnd: value.lastSopSeason.toString(),
               rainStart: value.rainStart.toString(),
-              raining: value.raining.toString(),
-              sopTime: (value.withdrawSeasons + 1).toString()
+              raining: value.raining.toString()
             })]
           ]}
           raw={raw}

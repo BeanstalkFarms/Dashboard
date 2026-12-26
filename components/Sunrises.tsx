@@ -4,13 +4,16 @@ import contracts from "../lib/contracts"
 import { provider } from "../lib/provider";
 import { ethers } from "ethers";
 import { TypedEvent } from "../generated/common";
+import { WELL_TOKENS } from "../lib/constants";
 import { shortenAddress } from "../lib/utils";
 
 const NUM_SEASONS = 5;
+const AVG_BLOCKS_PER_HOUR = 4 * 60 * 60; // Arbitrum: 0.25s per block
 
-type SeasonEventNames = 'WellOracle' | 'SeasonOfPlenty' | 'Reward' | 'Soil' | 'TemperatureChange';
-type Seasons = { [season: string] : { [event: string] : any } };
+type SeasonEventNames = 'WellOracle' | 'SeasonOfPlentyWell' | 'Shipped' | 'Soil' | 'TemperatureChange';
+type Seasons = { [season: string] : { [event: string] : any[] } };
 const none = <em>None</em>
+const wellName = (address: string) => WELL_TOKENS.find(well => well.address === address)?.name || shortenAddress(address);
 
 export function Sunrise({ season, events } : { season: string, events: Seasons[string] }) {
   const [exp, setExp] = useState(false);
@@ -22,50 +25,50 @@ export function Sunrise({ season, events } : { season: string, events: Seasons[s
           {/* Event: WellOracle */}
           <div>
             <h2 className="font-bold">WellOracle</h2>
-            {events['WellOracle'] ? (
-              <div className="ml-2">
-                <div>well: {shortenAddress(events['WellOracle'].well.toString())}</div>
-                <div>deltaB: {parseInt(ethers.utils.formatUnits(events['WellOracle'].deltaB || '0', 6))}</div>
+            {events['WellOracle']?.map((event, index) => (
+              <div key={index} className="ml-2">
+                {wellName(event.well)} deltaB: {parseInt(ethers.utils.formatUnits(event.deltaB || '0', 6))}
               </div>
-            ) : none}
+            )) || none}
           </div>
           {/* Event: TemperatureChange */}
           <div>
             <h2 className="font-bold">TemperatureChange</h2>
-            {events['TemperatureChange'] ? (
-              <div className="ml-2">
-                <div>caseId: {events['TemperatureChange'].caseId.toString()}</div>
-                <div>absChange: {events['TemperatureChange'].absChange.toString()}</div>
+            {events['TemperatureChange']?.map((event, index) => (
+              <div key={index} className="ml-2">
+                <div>caseId: {event.caseId.toString()}</div>
+                <div>absChange: {event.absChange.toString()}</div>
               </div>
-            ) : none}
+            )) || none}
           </div>
-          {/* Event: SeasonOfPlenty */}
-          {events['SeasonOfPlenty'] ? (
-            <div className="ml-2">
-              <h2 className="font-bold">SeasonOfPlenty</h2>
-              <div>amount: {parseInt(events['SeasonOfPlenty'].amount.toString())}</div>
-              <div>toField: {parseInt(events['SeasonOfPlenty'].toField.toString())}</div>
+          {/* Event: SeasonOfPlentyWell */}
+          {events['SeasonOfPlentyWell'] ? (
+            <div>
+              <h2 className="font-bold">SeasonOfPlentyWell</h2>
+              {events['SeasonOfPlentyWell'].map((event, index) => (
+                <div key={index} className="ml-2">
+                  {wellName(event.well)} amount: {event.amount.toString()}
+                </div>
+              ))}
             </div>
           ) : null}
-          {/* Event: Reward */}
+          {/* Event: Shipped */}
           <div>
-            <h2 className="font-bold">Reward</h2>
-            {events['Reward'] ? (
-              <div className="ml-2">
-                <div>toField: {parseInt(ethers.utils.formatUnits(events['Reward']?.toField || '0', 6))}</div>
-                <div>toSilo: {parseInt(ethers.utils.formatUnits(events['Reward']?.toSilo || '0', 6))}</div>
-                <div>toFertilizer: {parseInt(ethers.utils.formatUnits(events['Reward']?.toFertilizer || '0', 6))}</div>
+            <h2 className="font-bold">Shipped</h2>
+            {events['Shipped']?.map((event, index) => (
+              <div key={index} className="ml-2">
+                shipmentAmount: {parseInt(ethers.utils.formatUnits(event.shipmentAmount || '0', 6))}
               </div>
-            ) : none}
+            )) || none}
           </div>
           {/* Event: Soil */}
           <div>
             <h2 className="font-bold">Soil</h2>
-            {events['Soil'] ? (
-              <div className="ml-2">
-                <div>soil: {parseInt(ethers.utils.formatUnits(events['Soil']?.soil || '0', 6))}</div>
+            {events['Soil']?.map((event, index) => (
+              <div key={index} className="ml-2">
+                soil: {parseInt(ethers.utils.formatUnits(event.soil || '0', 6))}
               </div>
-            ) : none}
+            )) || none}
           </div>
         </div>
       )}
@@ -85,12 +88,13 @@ export default function Sunrises() {
         contracts.beanstalk.season(),
         provider.getBlockNumber(),
       ]);
-      // const blocksBack =  blockNumber - (NUM_SEASONS + 1) * AVG_BLOCKS_PER_HOUR;
+      const fromBlock = blockNumber - (NUM_SEASONS + 1) * AVG_BLOCKS_PER_HOUR;
       const seasonsToQuery = Array(NUM_SEASONS).fill(0).map((_, index) => season - index);
       const filters = (name: SeasonEventNames) => {
         return seasonsToQuery.map(
           season => contracts.beanstalk.queryFilter(
-            contracts.beanstalk.filters[name](season.toString()), // season.toString()
+            contracts.beanstalk.filters[name](season.toString()),
+            fromBlock,
           )
         );
       };
@@ -98,8 +102,8 @@ export default function Sunrises() {
       const queries = await Promise.all([
         ...filters('WellOracle'),
         ...filters('TemperatureChange'),
-        ...filters('SeasonOfPlenty'),
-        ...filters('Reward'),
+        ...filters('SeasonOfPlentyWell'),
+        ...filters('Shipped'),
         ...filters('Soil'),
       ]);
       const seasons : Seasons = {};
@@ -109,7 +113,8 @@ export default function Sunrises() {
         const s = event.args?.season?.toString();
         if (s) {
           if (!seasons[s]) seasons[s] = {};
-          seasons[s][event.event || 'Unknown'] = event.args;
+          const name = event.event || 'Unknown';
+          seasons[s][name] = [...(seasons[s][name] || []), event.args];
         }
       });
 
