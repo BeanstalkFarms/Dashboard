@@ -5,7 +5,7 @@ import { BigNumber, ethers } from 'ethers';
 import Sunrises from '../components/Sunrises';
 import FertQueue from '../components/FertQueue';
 import BeanstalkStorage from '../components/BeanstalkStorage';
-import { Storage } from '../generated/Beanstalk'; 
+import { AssetSettingsStructOutput, RainStructOutput, SeasonStructOutput } from '../generated/Beanstalk';
 import Page from '../components/layout/Page';
 import { shortenAddress } from '../lib/utils';
 import { CONVERT_PAIRS, SILO_TOKENS, UNRIPE_BEAN, UNRIPE_LP, WELL_TOKENS } from '../lib/constants';
@@ -46,12 +46,12 @@ const CONVERT_SLOTS: ModuleSlot[] = [
 
 const SILO_SLOTS: ModuleSlot[] = [
   ...SILO_TOKENS.map((token): ModuleSlot => [
-    `${token.name} Seeds`, "tokenSettings", (value: Storage.SiloSettingsStructOutput) => {
+    `${token.name} Seeds`, "tokenSettings", (value: AssetSettingsStructOutput) => {
       return localeNumber(6)(BigNumber.from(value.stalkEarnedPerSeason))
     }, [token.address]
   ]),
   ...SILO_TOKENS.map((token): ModuleSlot => [`${token.name} Stem Tip`, "stemTipForToken", undefined, [token.address]]),
-  ["Average Grown Stalk/BDV", "getAverageGrownStalkPerBdv", localeNumber(4, 4)],
+  ["Average Grown Stalk/BDV", "getAverageGrownStalkPerBdv", localeNumber(10, 4)],
 ];
 
 const Home: NextPage = () => {
@@ -109,7 +109,7 @@ const Home: NextPage = () => {
           slots={[
             ["Pods", "totalPods", localeNumber(6, 0), [0]],
             ["Soil", "totalSoil", localeNumber(6, 0), undefined],
-            ["Temperature", "maxTemperature", percentNumber(9, 2), undefined],
+            ["Temperature", "maxTemperature", percentNumber(8, 2), undefined],
             ["Harvested Pods", "totalHarvested", localeNumber(6, 0), [0]],
             ["Harvestable Index", "harvestableIndex", localeNumber(6, 0), [0]]
           ]}
@@ -165,16 +165,15 @@ const Home: NextPage = () => {
         <CallsModule
           title="Season of Plenty"
           slots={[
-            ["Rain", "rain", (value: Storage.RainStructOutput) => ({
-              roots: localeNumber(12)(value.roots).toString(),
+            ["Rain", "rain", (value: RainStructOutput) => ({
+              roots: localeNumber(28)(value.roots).toString(),
               pods: localeNumber(6)(value.pods).toString()
             })],
-            ["Seasons", "time", (value: Storage.SeasonStructOutput) => ({
+            ["Seasons", "time", (value: SeasonStructOutput) => ({
               lastSopStart: value.lastSop.toString(),
               lastSopEnd: value.lastSopSeason.toString(),
               rainStart: value.rainStart.toString(),
-              raining: value.raining.toString(),
-              sopTime: (value.withdrawSeasons + 1).toString()
+              raining: value.raining.toString()
             })]
           ]}
           raw={raw}
