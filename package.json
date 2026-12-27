@@ -15,7 +15,7 @@
     "ethers": "^5.6.9",
     "ethers-multicall": "^0.2.3",
     "lodash": "^4.17.21",
-    "next": "12.1.6",
+    "next": "15.5.31",
     "react": "18.2.0",
     "react-dom": "18.2.0"
   },
@@ -31,5 +31,11 @@
     "tailwindcss": "^3.1.4",
     "typechain": "^8.1.0",
     "typescript": "4.7.4"
+  },
+  "resolutions": {
+    "**/@ethersproject/providers/ws": "^7.5.16",
+    "**/@ethersproject/signing-key/elliptic": "^6.6.1",
+    "@beanstalk/contract-storage/ethers/ws": "^8.23.4",
+    "next/postcss": "^8.5.35"
   }
 }
